@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ember Isle — a 2D survival game</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #1c2a1a;
+    font-family: "Trebuchet MS", Verdana, sans-serif; color: #f2e9d0; }
+  #game { display: block; width: 100vw; height: 100vh; }
+
+  /* ---- HUD: same wood-and-ember art as the world ---- */
+  .panel { background: rgba(24, 20, 12, 0.78); border: 2px solid #8a6a3b;
+    border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.45); }
+  #stats { position: fixed; top: 12px; left: 12px; padding: 10px 12px; width: 272px; z-index: 5; }
+  #stats h1 { font-size: 17px; letter-spacing: 1px; color: #ffd23d; margin-bottom: 6px; }
+  #stats h1 span { color: #f2e9d0; font-size: 12px; font-weight: normal; }
+  .bar-row { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 12px; }
+  .bar-row .ico { width: 18px; text-align: center; }
+  .bar-row .num { width: 26px; text-align: right; font-weight: bold; }
+  .bar { flex: 1; height: 11px; background: #241d12; border: 1px solid #6b5233; border-radius: 6px; overflow: hidden; }
+  .bar > div { height: 100%; border-radius: 5px; transition: width 0.25s; }
+  #bar-health { background: linear-gradient(#ff6b5e, #d43a2a); }
+  #bar-hunger { background: linear-gradient(#ffb347, #e07b1f); }
+  #bar-warmth { background: linear-gradient(#ff9a3d, #ff5e1f); }
+
+  #clock { position: fixed; top: 12px; right: 12px; padding: 8px 14px; text-align: right; z-index: 5; }
+  #clock .big { font-size: 19px; font-weight: bold; color: #ffd23d; }
+  #clock .sub { font-size: 12px; color: #e8dcc0; margin-top: 2px; }
+  #hud-wolves { color: #ff8a7a; font-weight: bold; }
+
+  #inventory { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
+    display: flex; gap: 6px; padding: 8px; z-index: 5; }
+  .slot { width: 62px; padding: 5px 4px 4px; text-align: center; background: #2b2113;
+    border: 2px solid #8a6a3b; border-radius: 8px; font-size: 11px; }
+  .slot .glyph { font-size: 19px; line-height: 1.1; }
+  .slot .inv-count { font-size: 15px; font-weight: bold; color: #ffd23d; }
+  .slot.empty { opacity: 0.45; }
+  .slot.empty .inv-count { color: #b9a888; }
+
+  #craft { position: fixed; right: 12px; bottom: 12px; padding: 10px; z-index: 5; width: 208px; }
+  #craft h2 { font-size: 13px; color: #ffd23d; margin-bottom: 7px; letter-spacing: 1px; }
+  .craft-btn { display: block; width: 100%; text-align: left; margin-top: 5px; padding: 6px 8px;
+    background: #3a2c17; color: #f2e9d0; border: 2px solid #8a6a3b; border-radius: 7px;
+    font: inherit; font-size: 12px; cursor: pointer; }
+  .craft-btn:hover { background: #4d3a1e; }
+  .craft-btn.cant { opacity: 0.5; }
+  .craft-btn.active { border-color: #ffd23d; background: #5a4318; }
+  .craft-btn .cost { float: right; color: #ffd23d; font-size: 11px; }
+  .craft-btn .key { display: inline-block; width: 15px; height: 15px; text-align: center;
+    background: #ffd23d; color: #241d12; border-radius: 3px; font-weight: bold;
+    font-size: 11px; margin-right: 5px; }
+  .action-row { display: flex; gap: 5px; margin-top: 8px; }
+  .action-row .craft-btn { text-align: center; }
+
+  #hint { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%);
+    font-size: 12.5px; color: #ffe9a8; text-shadow: 0 1px 3px #000; z-index: 4;
+    background: rgba(0,0,0,0.35); padding: 3px 10px; border-radius: 12px; white-space: nowrap; }
+
+  #log { position: fixed; left: 12px; bottom: 12px; width: 300px; z-index: 4;
+    font-size: 12.5px; line-height: 1.5; text-shadow: 0 1px 2px #000; pointer-events: none; }
+  #log div { background: rgba(0,0,0,0.4); border-radius: 5px; padding: 2px 8px; margin-top: 3px; display: inline-block; }
+
+  #toast { position: fixed; left: 50%; top: 18%; transform: translateX(-50%);
+    background: rgba(24,20,12,0.9); border: 2px solid #ffd23d; color: #ffd23d;
+    padding: 10px 18px; border-radius: 10px; font-size: 15px; z-index: 8;
+    opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+
+  /* ---- Title & game over overlays ---- */
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(10, 14, 8, 0.62); z-index: 10; }
+  .overlay.hidden { display: none; }
+  .card { background: #241d12; border: 3px solid #8a6a3b; border-radius: 16px;
+    padding: 28px 36px; max-width: 560px; text-align: center; box-shadow: 0 8px 40px rgba(0,0,0,0.6); }
+  .card h1 { font-size: 44px; color: #ff9a3d; letter-spacing: 2px; }
+  .card h1 .ember { color: #ffd23d; }
+  .card p { margin-top: 10px; font-size: 14.5px; line-height: 1.55; color: #e8dcc0; }
+  .card .controls { margin-top: 14px; font-size: 13px; line-height: 1.8; color: #cbb98d; }
+  .card .controls b { color: #ffd23d; }
+  .big-btn { margin-top: 18px; padding: 12px 34px; font-size: 18px; font-weight: bold;
+    font-family: inherit; color: #241d12; background: linear-gradient(#ffd23d, #ff9a3d);
+    border: none; border-radius: 10px; cursor: pointer; }
+  .big-btn:hover { filter: brightness(1.08); }
+  .card h2 { font-size: 30px; color: #ff6b5e; }
+  .card .score { font-size: 16px; margin-top: 12px; line-height: 1.8; }
+  .card .score b { color: #ffd23d; font-size: 20px; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="stats" class="panel">
+  <h1>🔥 EMBER ISLE <span>· survive</span></h1>
+  <div class="bar-row"><span class="ico">❤️</span><div class="bar"><div id="bar-health" style="width:100%"></div></div><span class="num" id="val-health">100</span></div>
+  <div class="bar-row"><span class="ico">🍖</span><div class="bar"><div id="bar-hunger" style="width:100%"></div></div><span class="num" id="val-hunger">100</span></div>
+  <div class="bar-row"><span class="ico">🌡️</span><div class="bar"><div id="bar-warmth" style="width:100%"></div></div><span class="num" id="val-warmth">100</span></div>
+</div>
+
+<div id="clock" class="panel">
+  <div class="big"><span id="hud-day">Day 1</span> · <span id="hud-clock">06:00</span></div>
+  <div class="sub"><span id="hud-phase">☀ Day</span> <span id="hud-wolves"></span></div>
+</div>
+
+<div id="inventory" class="panel">
+  <div class="slot" id="inv-wood"><div class="glyph">🪵</div><div>Wood</div><div class="inv-count">0</div></div>
+  <div class="slot" id="inv-stone"><div class="glyph">🪨</div><div>Stone</div><div class="inv-count">0</div></div>
+  <div class="slot" id="inv-fibre"><div class="glyph">🌾</div><div>Fibre</div><div class="inv-count">0</div></div>
+  <div class="slot" id="inv-berry"><div class="glyph">🫐</div><div>Berries</div><div class="inv-count">0</div></div>
+  <div class="slot" id="inv-meat"><div class="glyph">🥩</div><div>Raw Meat</div><div class="inv-count">0</div></div>
+  <div class="slot" id="inv-cooked"><div class="glyph">🍖</div><div>Roast</div><div class="inv-count">0</div></div>
+  <div class="slot" id="inv-axe"><div class="glyph">🪓</div><div>Axe</div><div class="inv-count">0</div></div>
+  <div class="slot" id="inv-spear"><div class="glyph">🪓</div><div>Spear</div><div class="inv-count">0</div></div>
+</div>
+
+<div id="craft" class="panel">
+  <h2>⚒ CRAFT &amp; BUILD</h2>
+  <button class="craft-btn" id="craft-campfire"><span class="key">1</span>🔥 Campfire <span class="cost">5🪵 3🪨</span></button>
+  <button class="craft-btn" id="craft-shelter"><span class="key">2</span>⛺ Shelter <span class="cost">8🪵 4🌾</span></button>
+  <button class="craft-btn" id="craft-axe"><span class="key">3</span>🪓 Axe <span class="cost">2🪵 2🪨</span></button>
+  <button class="craft-btn" id="craft-spear"><span class="key">4</span>🪓 Spear <span class="cost">3🪵 1🪨</span></button>
+  <div class="action-row">
+    <button class="craft-btn" id="btn-eat">🍽 Eat (Q)</button>
+    <button class="craft-btn" id="btn-cook">🍳 Cook (F)</button>
+  </div>
+</div>
+
+<div id="hint"></div>
+<div id="log"></div>
+<div id="toast"></div>
+
+<div id="title" class="overlay">
+  <div class="card">
+    <h1>🔥 EMBER <span class="ember">ISLE</span></h1>
+    <p>Your boat is gone. The island is wild, the nights are cold, and the
+    shadow wolves hunt after dark. Gather wood, stone, fibre and berries,
+    build a campfire and a shelter, cook what you hunt — and survive.</p>
+    <p class="controls">
+      <b>WASD / arrows</b> move &nbsp;·&nbsp; <b>Click / E</b> gather &amp; fight<br>
+      <b>1</b> campfire · <b>2</b> shelter · <b>3</b> axe · <b>4</b> spear<br>
+      <b>Q</b> eat &nbsp;·&nbsp; <b>F</b> cook at the campfire
+    </p>
+    <button class="big-btn" id="start-btn">🏝 Start surviving</button>
+  </div>
+</div>
+
+<div id="gameover" class="overlay hidden">
+  <div class="card">
+    <h2>💀 The island claims you</h2>
+    <p class="score">You survived <b id="over-days">0</b> night(s)<br>
+    Wolves defeated: <b id="over-kills">0</b></p>
+    <p>Next time: build a fire before dark, keep your belly full, and never
+    let the cold in.</p>
+    <button class="big-btn" id="again-btn">🔄 Try again</button>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
